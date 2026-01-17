@@ -1,0 +1,233 @@
+--// Rayfield
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local LP = Players.LocalPlayer
+
+--// Window
+local Window = Rayfield:CreateWindow({
+   Name = "Solar Hub | Version 00.5 (Bugfixed)",
+   LoadingTitle = "Solar Hub Project",
+   LoadingSubtitle = "เสถียรขึ้น + แก้บัคแล้ว",
+   ConfigurationSaving = { Enabled = false },
+   KeySystem = false,
+})
+
+--// Globals
+_G.FlySpeed = 50
+_G.Flying = false
+_G.Noclip = false
+_G.InfJump = false
+_G.ESP = false
+_G.WalkSpeed = 16
+_G.JumpPower = 50
+
+--// Character handler
+local function GetChar()
+   return LP.Character or LP.CharacterAdded:Wait()
+end
+
+LP.CharacterAdded:Connect(function(char)
+   task.wait(1)
+   local hum = char:FindFirstChildOfClass("Humanoid")
+   if hum then
+      hum.WalkSpeed = _G.WalkSpeed
+      hum.JumpPower = _G.JumpPower
+   end
+end)
+
+-- [[ Player Tab ]]
+local PlayerTab = Window:CreateTab("👤 Player")
+
+--// Fly
+PlayerTab:CreateToggle({
+   Name = "Mobile Fly",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.Flying = v
+      local char = GetChar()
+      local hum = char:FindFirstChildOfClass("Humanoid")
+      local root = char:FindFirstChild("HumanoidRootPart")
+      if not hum or not root then return end
+
+      if v then
+         local BV = Instance.new("BodyVelocity")
+         BV.Name = "SolarFly_BV"
+         BV.MaxForce = Vector3.new(1e9,1e9,1e9)
+         BV.Parent = root
+
+         local BG = Instance.new("BodyGyro")
+         BG.Name = "SolarFly_BG"
+         BG.MaxTorque = Vector3.new(1e9,1e9,1e9)
+         BG.P = 9e4
+         BG.Parent = root
+
+         task.spawn(function()
+            while _G.Flying and hum.Health > 0 and root.Parent do
+               local cam = workspace.CurrentCamera
+               if hum.MoveDirection.Magnitude > 0 then
+                  BV.Velocity = cam.CFrame.LookVector * (_G.FlySpeed * hum.MoveDirection.Magnitude)
+               else
+                  BV.Velocity = Vector3.new(0, 0.1, 0)
+               end
+               BG.CFrame = cam.CFrame
+               task.wait()
+            end
+            if BV then BV:Destroy() end
+            if BG then BG:Destroy() end
+         end)
+      else
+         if root:FindFirstChild("SolarFly_BV") then root.SolarFly_BV:Destroy() end
+         if root:FindFirstChild("SolarFly_BG") then root.SolarFly_BG:Destroy() end
+      end
+   end
+})
+
+PlayerTab:CreateSlider({
+   Name = "Fly Speed",
+   Range = {1, 500},
+   Increment = 5,
+   CurrentValue = 50,
+   Callback = function(v) _G.FlySpeed = v end,
+})
+
+PlayerTab:CreateSlider({
+   Name = "Hack Speed",
+   Range = {16, 500},
+   Increment = 1,
+   CurrentValue = 16,
+   Callback = function(v)
+      _G.WalkSpeed = v
+      local hum = GetChar():FindFirstChildOfClass("Humanoid")
+      if hum then hum.WalkSpeed = v end
+   end,
+})
+
+PlayerTab:CreateSlider({
+   Name = "Jump Power",
+   Range = {50, 500},
+   Increment = 1,
+   CurrentValue = 50,
+   Callback = function(v)
+      _G.JumpPower = v
+      local hum = GetChar():FindFirstChildOfClass("Humanoid")
+      if hum then hum.JumpPower = v end
+   end,
+})
+
+PlayerTab:CreateToggle({
+   Name = "Infinite Jump",
+   CurrentValue = false,
+   Callback = function(v) _G.InfJump = v end,
+})
+
+PlayerTab:CreateToggle({
+   Name = "Noclip",
+   CurrentValue = false,
+   Callback = function(v) _G.Noclip = v end,
+})
+
+--// Anti Kill (แบบไม่พังเกม)
+PlayerTab:CreateToggle({
+   Name = "Anti-Kill (Safe)",
+   CurrentValue = false,
+   Callback = function(v)
+      if not v then return end
+      local hum = GetChar():FindFirstChildOfClass("Humanoid")
+      if not hum then return end
+      hum:GetPropertyChangedSignal("Health"):Connect(function()
+         if hum.Health < 10 then
+            hum.Health = math.huge
+         end
+      end)
+   end,
+})
+
+-- [[ World Tab ]]
+local WorldTab = Window:CreateTab("🌍 World")
+
+--// X-Ray (คืนค่าเดิม)
+WorldTab:CreateToggle({
+   Name = "X-Ray",
+   CurrentValue = false,
+   Callback = function(v)
+      for _, obj in pairs(workspace:GetDescendants()) do
+         if obj:IsA("BasePart") and not obj:IsDescendantOf(GetChar()) then
+            if v then
+               if not obj:GetAttribute("OldT") then
+                  obj:SetAttribute("OldT", obj.Transparency)
+               end
+               obj.Transparency = 0.5
+            else
+               if obj:GetAttribute("OldT") ~= nil then
+                  obj.Transparency = obj:GetAttribute("OldT")
+               end
+            end
+         end
+      end
+   end,
+})
+
+--// ESP (มี cleanup)
+WorldTab:CreateToggle({
+   Name = "Player ESP",
+   CurrentValue = false,
+   Callback = function(v)
+      _G.ESP = v
+      if not v then
+         for _, p in pairs(Players:GetPlayers()) do
+            if p.Character and p.Character:FindFirstChild("SolarHL") then
+               p.Character.SolarHL:Destroy()
+            end
+         end
+         return
+      end
+
+      task.spawn(function()
+         while _G.ESP do
+            for _, p in pairs(Players:GetPlayers()) do
+               if p ~= LP and p.Character and not p.Character:FindFirstChild("SolarHL") then
+                  Instance.new("Highlight", p.Character).Name = "SolarHL"
+               end
+            end
+            task.wait(1)
+         end
+      end)
+   end,
+})
+
+-- [[ Settings ]]
+local SettingTab = Window:CreateTab("⚙️ Settings")
+SettingTab:CreateButton({
+   Name = "Destroy UI",
+   Callback = function() Rayfield:Destroy() end
+})
+
+--// Noclip Loop
+RunService.Stepped:Connect(function()
+   if _G.Noclip then
+      for _, v in pairs(GetChar():GetDescendants()) do
+         if v:IsA("BasePart") then
+            v.CanCollide = false
+         end
+      end
+   end
+end)
+
+--// Infinite Jump (ปลอดภัยขึ้น)
+UIS.JumpRequest:Connect(function()
+   if _G.InfJump then
+      local hum = GetChar():FindFirstChildOfClass("Humanoid")
+      if hum and hum:GetState() ~= Enum.HumanoidStateType.Jumping then
+         hum:ChangeState(Enum.HumanoidStateType.Jumping)
+      end
+   end
+end)
+
+Rayfield:Notify({
+   Title = "Solar Hub Loaded",
+   Content = "Bugfixed version พร้อมใช้งาน",
+   Duration = 5
+})
